@@ -1,0 +1,19 @@
+{
+  "name": "bluesheep_lms",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "start": "node backend/server.js",
+    "dev": "nodemon backend/server.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    // ... your dependencies
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.0" // This was added when you ran the install command
+  }
+}
