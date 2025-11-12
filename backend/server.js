@@ -1,56 +1,51 @@
-// server.js
-const express = require('express');
-const dotenv = require('dotenv');
-const cors = require('cors');
-const connectDB = require('./src/config/db');
-const mainRouter = require('./src/api/routes'); // Correctly points to /src/routes/index.js
-const errorHandler = require('./src/api/middlewares/error.middleware');
+// server.js (root)
+import "dotenv/config";
+import express from "express";
+import cors from "cors";
+import connectDB from "./src/config/db.js";
+import mainRouter from "./src/api/routes/index.js";
+import errorHandler from "./src/api/middlewares/error.middleware.js";
+import courseRoutes from "./src/api/routes/v1/course.routes.js";
+import { seedAdmin } from "./config/seedAdmin.js";
 
-// Load environment variables from .env file
-dotenv.config();
-
-// Initialize Express app
 const app = express();
 
-// --- Core Middleware ---
-app.use(cors());
-app.use(express.json());
+const corsOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(",").map(s => s.trim())
+  : ["*"];
+
+app.use(cors({ origin: corsOrigins, credentials: true }));
+app.use(express.json({ limit: "5mb" }));
 app.use(express.urlencoded({ extended: true }));
 
+app.get("/", (_req, res) => res.status(200).json({ message: "BlueSheep LMS API is running." }));
 
-// --- API Routes ---
-// Health check endpoint
-app.get('/', (req, res) => {
-    res.status(200).json({ message: 'BlueSheep LMS API is running.' });
-});
-
-// Mount the main router. All traffic to /api will be handled by it.
-app.use('/api', mainRouter);
-
-
-// --- Error Handling ---
-// Handle 404 Not Found errors
-app.use((req, res, next) => {
-    res.status(404).json({ status: 'fail', message: `Can't find ${req.originalUrl} on this server!` });
-});
-
-// Use the global error handling middleware
+app.use("/api", mainRouter);
+app.use("/api/teacher/courses", courseRoutes);
+// 404 (optional, you also have a notFound in error.middleware if you prefer)
+app.use((req, res) =>
+  res.status(404).json({ status: "fail", message: `Can't find ${req.originalUrl} on this server!` })
+);
+await seedAdmin();
 app.use(errorHandler);
-const PORT = process.env.PORT || 5000;
 
-// --- Start Server ---
+const PORT = Number(process.env.PORT || 5000);
+const DB_URI = process.env.DB_URI || process.env.MONGO_URI;
+
 const startServer = async () => {
   try {
-        await connectDB(process.env.DB_URI);
-        console.log('MongoDB connected successfully.');
-
-        app.listen(PORT, () => { // <-- FIX: Now PORT is correctly defined
-            console.log(`Server is listening on port ${PORT}`);
-        });
-    } catch (error) {
-        console.error('Failed to connect to MongoDB', error);
-        process.exit(1);
+    if (!DB_URI) {
+      console.error("Missing DB_URI (or MONGO_URI) in .env");
+      process.exit(1);
     }
+    await connectDB(DB_URI);
+    console.log("MongoDB connected successfully.");
 
-    };
+    app.listen(PORT, () => console.log(`Server is listening on http://localhost:${PORT}`));
+  } catch (err) {
+    console.error("Failed to connect to MongoDB", err);
+    process.exit(1);
+  }
+};
+
 startServer();

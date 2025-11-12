@@ -1,11 +1,13 @@
 // src/config/db.js
-const mongoose = require('mongoose');
+import mongoose from "mongoose";
 
-const connectDB = (dbUri) => {
-    return mongoose.connect(dbUri, {
-        useNewUrlParser: true,
-        useUnifiedTopology: true,
-    });
-};
+export async function connectDB(uri) {
+  // recommended options for Mongoose 8+
+  await mongoose.connect(uri, {
+    // you can add options if you need, but Mongoose 8 is sane by default
+  });
+  return mongoose.connection;
+}
 
-module.exports = connectDB;
+// default export for `import connectDB from './src/config/db.js'`
+export default connectDB;

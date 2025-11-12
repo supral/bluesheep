@@ -1,24 +1,55 @@
-const User = require('../../models/user.model');
+import { UserRepo } from "../../repositories/user.repository.js";
+import Teacher from "../../models/teacher.model.js";
+import ApiError from "../../utils/ApiError.js";
 
 /**
- * @desc    Get all users from the database
- * @route   GET /api/v1/admin/users
- * @access  Private/Admin
+ * PATCH /api/admin/users/:userId/role
+ * Body: { role: "student" | "teacher" | "admin" }
  */
-exports.getAllUsers = async (req, res, next) => {
-    try {
-        // .find() with no arguments fetches all documents in the collection
-        const users = await User.find();
+export const setUserRole = async (req, res, next) => {
+  try {
+    const { userId } = req.params;
+    const { role } = req.body;
 
-        res.status(200).json({
-            status: 'success',
-            results: users.length,
-            data: {
-                users,
-            },
-        });
-    } catch (error) {
-        // Pass errors to the global error handler
-        next(error);
+    if (!["student", "teacher", "admin"].includes(role)) {
+      throw new ApiError(400, "Invalid role");
     }
+
+    // Fetch user
+    const user = await UserRepo.findById(userId);
+    if (!user) throw new ApiError(404, "User not found");
+
+    // If admin assigns 'teacher' role, ensure a Teacher profile exists
+    if (role === "teacher") {
+      let teacherProfile = await Teacher.findOne({ userId: user._id });
+
+      if (!teacherProfile) {
+        teacherProfile = await Teacher.create({
+          userId: user._id,
+          bio: user.bio || "",
+          qualifications: [],
+          experience: "",
+          status: "approved",
+          createdByAdmin: true,
+        });
+      }
+
+      // Link teacher profile back to user
+      user.teacherProfile = teacherProfile._id;
+    } else {
+      // If demoted from teacher to student/admin, unlink teacher profile
+      user.teacherProfile = null;
+    }
+
+    user.role = role;
+    await user.save();
+
+    res.json({
+      success: true,
+      message: `Role updated to '${role}'`,
+      data: user,
+    });
+  } catch (err) {
+    next(err);
+  }
 };

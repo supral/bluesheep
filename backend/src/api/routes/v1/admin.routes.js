@@ -1,11 +1,26 @@
-// src/api/routes/v1/admin.routes.js
-const express = require('express');
-const adminController = require('../../controllers/admin.controller');
-const { protect, restrictTo } = require('../../middlewares/auth.middleware');
+import { Router } from "express";
+import auth from "../../middlewares/auth.middleware.js";
+import { permit } from "../../middlewares/rbac.middleware.js";
+import { setUserRole } from "../../controllers/admin.controller.js";
+import { adminCreateTeacher } from "../../controllers/teacher.controller.js";
 
-const router = express.Router();
+const router = Router();
 
-// Apply the 'protect' and 'restrictTo' middleware to this route
-router.get('/users', protect, restrictTo('admin'), adminController.getAllUsers);
+// Require authentication and admin privileges for all admin routes
+router.use(auth, permit("admin"));
 
-module.exports = router;
+/**
+ * PATCH /api/v1/admin/users/:userId/role
+ * Update any user's role (existing route you already had)
+ */
+router.patch("/users/:userId/role", setUserRole);
+
+/**
+ * POST /api/v1/admin/teachers
+ * Admin directly creates a teacher account with a password
+ * Body: { name: string, email: string, password?: string }
+ * If password is omitted, a temp password is generated.
+ */
+router.post("/teachers", adminCreateTeacher);
+
+export default router;
