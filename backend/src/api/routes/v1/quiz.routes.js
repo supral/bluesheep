@@ -4,11 +4,16 @@ import auth from "../../middlewares/auth.middleware.js";
 import { permit } from "../../middlewares/rbac.middleware.js";
 import { startQuiz } from "../../controllers/course.controller.js"; // or quiz.controller.js
 
-const r = Router();
+const router = Router();
 
-r.use(auth, permit("student"));
+// Only authenticated students can access quiz routes
+router.use(auth, permit("student"));
 
-// Start a quiz (fetch random 10 questions)
-r.get("/:quizId/start", startQuiz);
+/**
+ * @route   GET /api/v1/quizzes/:quizId/start
+ * @desc    Start a quiz (fetch random questions)
+ * @access  Student only
+ */
+router.get("/:quizId/start", startQuiz);
 
-export default r;
+export default router;

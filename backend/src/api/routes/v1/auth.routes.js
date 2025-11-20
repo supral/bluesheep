@@ -9,7 +9,7 @@ import {
   verifyEmail,
   login,
   verifyMfa,
-  // Tokens (keep only if implemented)
+  // Tokens
   refreshAccessToken,
 } from "../../controllers/auth.controller.js";
 
@@ -38,9 +38,7 @@ router.post("/login", login);
 // Verify 6-digit MFA code (sent to email)
 router.post("/mfa/verify", verifyMfa);
 
-// ===== TOKENS (OPTIONAL) =====
-// If you implemented refresh token logic in your controller, keep this.
-// Otherwise, remove the import and this route.
+// ===== TOKENS =====
 router.post("/refresh-token", refreshAccessToken);
 
 export default router;

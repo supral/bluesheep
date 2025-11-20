@@ -10,16 +10,15 @@ const router = Router();
 router.use(auth, permit("admin"));
 
 /**
- * PATCH /api/v1/admin/users/:userId/role
- * Update any user's role (existing route you already had)
+ * @route   PATCH /api/v1/admin/users/:userId/role
+ * @desc    Update any user's role
  */
 router.patch("/users/:userId/role", setUserRole);
 
 /**
- * POST /api/v1/admin/teachers
- * Admin directly creates a teacher account with a password
- * Body: { name: string, email: string, password?: string }
- * If password is omitted, a temp password is generated.
+ * @route   POST /api/v1/admin/teachers
+ * @desc    Admin directly creates a teacher account with a password
+ * @body    { name: string, email: string, password?: string }
  */
 router.post("/teachers", adminCreateTeacher);
 

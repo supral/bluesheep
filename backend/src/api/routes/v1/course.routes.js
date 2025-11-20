@@ -9,36 +9,35 @@ import {
   getMyCourses,
   getCourseById,
   deleteCourse,
-} from "../../controllers/course.controller.js";
-import {
   addLesson,
   getLessonsByCourse,
   updateLesson,
   deleteLesson,
 } from "../../controllers/course.controller.js";
 
-const r = Router();
+const router = Router();
 
 /**
  * ─────────────────────────────
  * TEACHER COURSE ROUTES
+ * Base: /api/v1/courses
  * ─────────────────────────────
  */
 
-r.use(auth, permit("teacher"));
+router.use(auth, permit("teacher"));
 
-r.post("/", createCourse);
-r.get("/", getMyCourses);
-r.get("/:id", getCourseById);
-r.patch("/:id", updateCourse);
-r.patch("/:id/publish", publishCourse);
-r.delete("/:id", deleteCourse);
-// LESSON MANAGEMENT ROUTES
+// Courses
+router.post("/", createCourse);           // POST /api/v1/courses
+router.get("/", getMyCourses);            // GET  /api/v1/courses
+router.get("/:id", getCourseById);        // GET  /api/v1/courses/:id
+router.patch("/:id", updateCourse);       // PATCH /api/v1/courses/:id
+router.patch("/:id/publish", publishCourse); // PATCH /api/v1/courses/:id/publish
+router.delete("/:id", deleteCourse);      // DELETE /api/v1/courses/:id
 
 // Lessons nested under courses
-r.post("/:courseId/lessons", addLesson);
-r.get("/:courseId/lessons", getLessonsByCourse);
-r.patch("/:courseId/lessons/:lessonId", updateLesson);
-r.delete("/:courseId/lessons/:lessonId", deleteLesson);
+router.post("/:courseId/lessons", addLesson);                 // POST   /api/v1/courses/:courseId/lessons
+router.get("/:courseId/lessons", getLessonsByCourse);         // GET    /api/v1/courses/:courseId/lessons
+router.patch("/:courseId/lessons/:lessonId", updateLesson);   // PATCH  /api/v1/courses/:courseId/lessons/:lessonId
+router.delete("/:courseId/lessons/:lessonId", deleteLesson);  // DELETE /api/v1/courses/:courseId/lessons/:lessonId
 
-export default r;
+export default router;

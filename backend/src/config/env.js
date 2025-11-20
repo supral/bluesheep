@@ -10,10 +10,22 @@ const need = (key, fallback) => {
   throw new Error(`Missing required env var: ${key}`);
 };
 
+// Pull basic ones first so we can reuse
+const NODE_ENV = process.env.NODE_ENV ?? "development";
+const PORT = Number(process.env.PORT ?? 5000);
+
 export const env = {
   // Environment
-  NODE_ENV: process.env.NODE_ENV ?? "development",
-  PORT: Number(process.env.PORT ?? 5000),
+  NODE_ENV,
+  PORT,
+
+  // Base URL used in emails / links (fallback per environment)
+  // On server, you should set API_BASE_URL in .env
+  API_BASE_URL:
+    process.env.API_BASE_URL ||
+    (NODE_ENV === "production"
+      ? "http://api.blueesheep.cloud-ip.cc"
+      : `http://localhost:${PORT}`),
 
   // Database (accept either MONGO_URI or DB_URI)
   MONGO_URI: process.env.MONGO_URI || process.env.DB_URI || need("MONGO_URI"),
@@ -27,15 +39,16 @@ export const env = {
   // Google OAuth / One Tap
   GOOGLE_CLIENT_ID: need("GOOGLE_CLIENT_ID"),
   GOOGLE_CLIENT_SECRET: need("GOOGLE_CLIENT_SECRET"),
-  // Make sure this matches your route: /api/v1/auth/google/callback
+  // Must match /api/v1/auth/google/callback
   GOOGLE_REDIRECT_URI: need("GOOGLE_REDIRECT_URI"),
 
-  // SMTP (Mailer) — these must be present so we don't fall back to localhost
+  // SMTP (Mailer)
   SMTP_HOST: need("SMTP_HOST"),
   SMTP_PORT: Number(process.env.SMTP_PORT ?? 587),
-  SMTP_USER: process.env.SMTP_USER, // optional for hosts that allow IP allowlisting
-  SMTP_PASS: process.env.SMTP_PASS, // optional if no auth
-  SMTP_FROM: process.env.SMTP_FROM ?? `"Bluesheep LMS" <no-reply@bluesheep.local>`,
+  SMTP_USER: process.env.SMTP_USER, // can be optional depending on provider
+  SMTP_PASS: process.env.SMTP_PASS, // can be optional if IP-allowed
+  SMTP_FROM:
+    process.env.SMTP_FROM ?? `"Bluesheep LMS" <no-reply@bluesheep.local>`,
 
   // Optional CORS
   CORS_ORIGIN: process.env.CORS_ORIGIN ?? "*",

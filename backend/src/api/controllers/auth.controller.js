@@ -3,17 +3,18 @@ import crypto from "crypto";
 import { OAuth2Client } from "google-auth-library";
 import User from "../../models/user.model.js";
 import asyncHandler from "../../utils/asyncHandler.js";
-import { generateAuthTokens, verifyRefreshToken } from "../../utils/token.js"; // <-- ensure this exists
+import { generateAuthTokens, verifyRefreshToken } from "../../utils/token.js";
 import { sendMail } from "../../utils/mailer.js";
+import { env } from "../../config/env.js"; // 👈 use centralized env config
 
 // One Tap verifier (ID token sent from client)
-const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+const googleClient = new OAuth2Client(env.GOOGLE_CLIENT_ID);
 
 // Classic OAuth client (server-side redirect flow)
 const oauthClient = new OAuth2Client({
-  clientId: process.env.GOOGLE_CLIENT_ID,
-  clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-  redirectUri: process.env.GOOGLE_REDIRECT_URI, // e.g. http://localhost:5000/api/v1/auth/google/callback
+  clientId: env.GOOGLE_CLIENT_ID,
+  clientSecret: env.GOOGLE_CLIENT_SECRET,
+  redirectUri: env.GOOGLE_REDIRECT_URI, // e.g. http://api.blueesheep.cloud-ip.cc/api/v1/auth/google/callback in prod
 });
 
 /** Build login response */
@@ -51,13 +52,25 @@ export const registerStudent = asyncHandler(async (req, res) => {
   const { name, email, password } = req.body;
   const emailRegex = /^[\w-.]+@[\w-]+\.[a-zA-Z]{2,}$/;
 
-  if (!name || !email || !password)
-    return res.status(400).json({ status: "fail", message: "Name, email, and password are required." });
-  if (!emailRegex.test(email))
-    return res.status(400).json({ status: "fail", message: "Invalid email format." });
+  if (!name || !email || !password) {
+    return res.status(400).json({
+      status: "fail",
+      message: "Name, email, and password are required.",
+    });
+  }
+
+  if (!emailRegex.test(email)) {
+    return res
+      .status(400)
+      .json({ status: "fail", message: "Invalid email format." });
+  }
 
   const exists = await User.findOne({ email });
-  if (exists) return res.status(400).json({ status: "fail", message: "User already exists." });
+  if (exists) {
+    return res
+      .status(400)
+      .json({ status: "fail", message: "User already exists." });
+  }
 
   const passwordHash = await bcrypt.hash(password, 12);
   const token = crypto.randomBytes(32).toString("hex");
@@ -74,14 +87,20 @@ export const registerStudent = asyncHandler(async (req, res) => {
     emailVerificationExpires: expires,
   });
 
-  const verifyUrl = `${req.protocol}://${req.get("host")}/api/v1/auth/verify-email?token=${token}`;
+  // ✅ Use API_BASE_URL from env so it works on server (api.blueesheep.cloud-ip.cc)
+  const baseUrl = env.API_BASE_URL;
+  const verifyUrl = `${baseUrl}/api/v1/auth/verify-email?token=${token}`;
+
   await sendMail({
     to: email,
     subject: "Verify your email",
     html: `<p>Hi ${name},</p><p>Click to verify your email:</p><p><a href="${verifyUrl}">${verifyUrl}</a></p>`,
   });
 
-  res.status(201).json({ status: "success", message: "Registered successfully. Please verify your email." });
+  res.status(201).json({
+    status: "success",
+    message: "Registered successfully. Please verify your email.",
+  });
 });
 
 /** Verify email token */
@@ -91,7 +110,12 @@ export const verifyEmail = asyncHandler(async (req, res) => {
     emailVerificationToken: token,
     emailVerificationExpires: { $gt: new Date() },
   });
-  if (!user) return res.status(400).json({ status: "fail", message: "Invalid or expired token." });
+
+  if (!user) {
+    return res
+      .status(400)
+      .json({ status: "fail", message: "Invalid or expired token." });
+  }
 
   user.isEmailVerified = true;
   user.emailVerificationToken = undefined;
@@ -106,15 +130,38 @@ export const login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
   const emailRegex = /^[\w-.]+@[\w-]+\.[a-zA-Z]{2,}$/;
 
-  if (!email || !password) return res.status(400).json({ status: "fail", message: "Email and password required." });
-  if (!emailRegex.test(email)) return res.status(400).json({ status: "fail", message: "Invalid email format." });
+  if (!email || !password) {
+    return res
+      .status(400)
+      .json({ status: "fail", message: "Email and password required." });
+  }
+
+  if (!emailRegex.test(email)) {
+    return res
+      .status(400)
+      .json({ status: "fail", message: "Invalid email format." });
+  }
 
   const user = await User.findOne({ email }).select("+passwordHash");
-  if (!user || !user.passwordHash) return res.status(400).json({ status: "fail", message: "Invalid credentials." });
-  if (!user.isEmailVerified) return res.status(403).json({ status: "fail", message: "Please verify your email first." });
+  if (!user || !user.passwordHash) {
+    return res
+      .status(400)
+      .json({ status: "fail", message: "Invalid credentials." });
+  }
+
+  if (!user.isEmailVerified) {
+    return res.status(403).json({
+      status: "fail",
+      message: "Please verify your email first.",
+    });
+  }
 
   const ok = await bcrypt.compare(password, user.passwordHash);
-  if (!ok) return res.status(400).json({ status: "fail", message: "Invalid credentials." });
+  if (!ok) {
+    return res
+      .status(400)
+      .json({ status: "fail", message: "Invalid credentials." });
+  }
 
   user.lastLoginAt = new Date();
   user.lastLoginIp = req.ip;
@@ -122,7 +169,10 @@ export const login = asyncHandler(async (req, res) => {
 
   if (user.mfaEnabled) {
     await issueEmailOTP(user, "Your LMS login code");
-    return res.json({ status: "mfa_required", message: "Check your email for the 6-digit code." });
+    return res.json({
+      status: "mfa_required",
+      message: "Check your email for the 6-digit code.",
+    });
   }
 
   res.json(buildLoginResponse(user));
@@ -131,12 +181,26 @@ export const login = asyncHandler(async (req, res) => {
 /** Verify MFA (email OTP) */
 export const verifyMfa = asyncHandler(async (req, res) => {
   const { email, code } = req.body;
-  const user = await User.findOne({ email });
-  if (!user) return res.status(400).json({ status: "fail", message: "User not found." });
 
-  if (!user.mfaCode || !user.mfaExpiresAt || user.mfaExpiresAt < new Date())
-    return res.status(400).json({ status: "fail", message: "Code expired or not requested." });
-  if (user.mfaCode !== String(code)) return res.status(400).json({ status: "fail", message: "Invalid code." });
+  const user = await User.findOne({ email });
+  if (!user) {
+    return res
+      .status(400)
+      .json({ status: "fail", message: "User not found." });
+  }
+
+  if (!user.mfaCode || !user.mfaExpiresAt || user.mfaExpiresAt < new Date()) {
+    return res.status(400).json({
+      status: "fail",
+      message: "Code expired or not requested.",
+    });
+  }
+
+  if (user.mfaCode !== String(code)) {
+    return res
+      .status(400)
+      .json({ status: "fail", message: "Invalid code." });
+  }
 
   user.mfaCode = undefined;
   user.mfaExpiresAt = undefined;
@@ -150,16 +214,24 @@ export const verifyMfa = asyncHandler(async (req, res) => {
 /** Google One Tap login (ID token POST from client) */
 export const googleOneTap = asyncHandler(async (req, res) => {
   const { credential } = req.body;
-  if (!credential) return res.status(400).json({ status: "fail", message: "Missing Google credential." });
+  if (!credential) {
+    return res
+      .status(400)
+      .json({ status: "fail", message: "Missing Google credential." });
+  }
 
   const ticket = await googleClient.verifyIdToken({
     idToken: credential,
-    audience: process.env.GOOGLE_CLIENT_ID,
+    audience: env.GOOGLE_CLIENT_ID,
   });
 
   const payload = ticket.getPayload();
   const { email, name, sub: googleId } = payload || {};
-  if (!email) return res.status(400).json({ status: "fail", message: "Google payload missing email." });
+  if (!email) {
+    return res
+      .status(400)
+      .json({ status: "fail", message: "Google payload missing email." });
+  }
 
   let user = await User.findOne({ email });
   const isNew = !user;
@@ -176,8 +248,14 @@ export const googleOneTap = asyncHandler(async (req, res) => {
   }
 
   if (isNew || user.mfaEnabled) {
-    await issueEmailOTP(user, isNew ? "Welcome! Confirm your sign-in" : "Your LMS sign-in code");
-    return res.json({ status: "mfa_required", message: "Check your email for the 6-digit code." });
+    await issueEmailOTP(
+      user,
+      isNew ? "Welcome! Confirm your sign-in" : "Your LMS sign-in code"
+    );
+    return res.json({
+      status: "mfa_required",
+      message: "Check your email for the 6-digit code.",
+    });
   }
 
   user.lastLoginAt = new Date();
@@ -191,8 +269,8 @@ export const googleOneTap = asyncHandler(async (req, res) => {
 export const googleOAuthInit = asyncHandler(async (req, res) => {
   const scopes = ["openid", "email", "profile"];
   const url = oauthClient.generateAuthUrl({
-    access_type: "offline",   // to receive refresh_token (first consent)
-    prompt: "consent",        // force consent to ensure refresh token
+    access_type: "offline", // to receive refresh_token (first consent)
+    prompt: "consent", // force consent to ensure refresh token
     scope: scopes,
   });
   return res.redirect(url);
@@ -201,7 +279,11 @@ export const googleOAuthInit = asyncHandler(async (req, res) => {
 /** Classic Google OAuth — CALLBACK: exchange code -> tokens -> user */
 export const googleOAuthCallback = asyncHandler(async (req, res) => {
   const { code } = req.query;
-  if (!code) return res.status(400).json({ status: "fail", message: "Missing OAuth code." });
+  if (!code) {
+    return res
+      .status(400)
+      .json({ status: "fail", message: "Missing OAuth code." });
+  }
 
   // Exchange authorization code for tokens
   const { tokens } = await oauthClient.getToken(code);
@@ -210,12 +292,16 @@ export const googleOAuthCallback = asyncHandler(async (req, res) => {
   // Extract identity from ID token
   const ticket = await oauthClient.verifyIdToken({
     idToken: tokens.id_token,
-    audience: process.env.GOOGLE_CLIENT_ID,
+    audience: env.GOOGLE_CLIENT_ID,
   });
 
   const payload = ticket.getPayload();
   const { email, name, sub: googleId } = payload || {};
-  if (!email) return res.status(400).json({ status: "fail", message: "Google payload missing email." });
+  if (!email) {
+    return res
+      .status(400)
+      .json({ status: "fail", message: "Google payload missing email." });
+  }
 
   let user = await User.findOne({ email });
   const isNew = !user;
@@ -237,8 +323,14 @@ export const googleOAuthCallback = asyncHandler(async (req, res) => {
 
   // (Optional) MFA on first-time or if enabled
   if (isNew || user.mfaEnabled) {
-    await issueEmailOTP(user, isNew ? "Welcome! Confirm your sign-in" : "Your LMS sign-in code");
-    return res.json({ status: "mfa_required", message: "Check your email for the 6-digit code." });
+    await issueEmailOTP(
+      user,
+      isNew ? "Welcome! Confirm your sign-in" : "Your LMS sign-in code"
+    );
+    return res.json({
+      status: "mfa_required",
+      message: "Check your email for the 6-digit code.",
+    });
   }
 
   // Send tokens for your app session
@@ -253,19 +345,28 @@ export const refreshAccessToken = asyncHandler(async (req, res) => {
     req.cookies?.refreshToken ||
     req.headers["x-refresh-token"];
 
-  if (!refreshToken)
-    return res.status(400).json({ status: "fail", message: "Missing refresh token." });
+  if (!refreshToken) {
+    return res
+      .status(400)
+      .json({ status: "fail", message: "Missing refresh token." });
+  }
 
   // verifyRefreshToken should throw on invalid/expired
   const payload = await verifyRefreshToken(refreshToken); // { sub: userId, ... }
-  if (!payload?.sub) return res.status(401).json({ status: "fail", message: "Invalid token payload." });
+  if (!payload?.sub) {
+    return res
+      .status(401)
+      .json({ status: "fail", message: "Invalid token payload." });
+  }
 
   const user = await User.findById(payload.sub);
-  if (!user) return res.status(401).json({ status: "fail", message: "User not found." });
+  if (!user) {
+    return res
+      .status(401)
+      .json({ status: "fail", message: "User not found." });
+  }
 
   // Issue fresh tokens
   const data = buildLoginResponse(user);
-  // If you only want a new accessToken (and reuse the old refresh), you could
-  // change this to just sign an access token. Keeping both for simplicity.
   return res.json(data);
 });

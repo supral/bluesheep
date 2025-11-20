@@ -1,9 +1,10 @@
 import { Router } from "express";
 
-const r = Router();
+const router = Router();
 
-// Simple health/readiness probes
-r.get("/", (_req, res) => {
+// Simple health/readiness probe
+// GET /api/v1/health
+router.get("/", (_req, res) => {
   res.json({
     status: "ok",
     uptime: process.uptime(),
@@ -11,4 +12,4 @@ r.get("/", (_req, res) => {
   });
 });
 
-export default r;
+export default router;
